@@ -113,6 +113,28 @@ app.post("/order", async (req, res) => {
   }
 });
 
+// Listar todos os pedidos
+app.get("/order/list", async (req, res) => {
+  try {
+    const pool = await getPool();
+    const ordersResult = await pool.request().query("SELECT * FROM [Order]");
+    const orders = ordersResult.recordset;
+
+    for (const o of orders) {
+      const itemsResult = await pool
+        .request()
+        .input("orderId", sql.VarChar(50), o.orderId)
+        .query("SELECT * FROM Items WHERE orderId = @orderId");
+      o.items = itemsResult.recordset;
+    }
+
+    res.json(orders);
+  } catch (err) {
+    console.error("Erro ao listar pedidos:", err.message);
+    res.status(500).json({ error: "Não foi possível listar os pedidos: " + err.message });
+  }
+});
+
 // Iniciar servidor
 async function main() {
   try {
