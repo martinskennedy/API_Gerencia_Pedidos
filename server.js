@@ -6,7 +6,7 @@ app.use(express.json());
 
 // Configuração do SQL Server
 const config = {
-  server: "DESKTOP\\SQLEXPRESS",
+  server: "DESKTOP\\SQLEXPRESS", // nomedo do servidor
   database: "PedidosDB", // nome do banco de dados
   driver: "msnodesqlv8", // driver que suporta Windows Auth
   options: { trustedConnection: true },
@@ -59,6 +59,59 @@ async function createTables(pool) {
     throw new Error("Falha ao criar as tabelas no banco de dados");
   }
 }
+
+// Mapeamento do JSON recebido
+function mapBody(body) {
+  if (!body.numeroPedido || !body.valorTotal || !body.dataCriacao)
+    throw new Error(
+      "Campos obrigatórios ausentes: numeroPedido, valorTotal ou dataCriacao"
+    );
+
+  return {
+    orderId: body.numeroPedido.replace("-01", ""),
+    value: body.valorTotal,
+    creationDate: new Date(body.dataCriacao),
+    items: (body.items || []).map((i) => ({
+      productId: parseInt(i.idItem),
+      quantity: i.quantidadeItem,
+      price: i.valorItem,
+    })),
+  };
+}
+
+// Criar pedido
+app.post("/order", async (req, res) => {
+  try {
+    const o = mapBody(req.body);
+    const pool = await getPool();
+
+    await pool
+      .request()
+      .input("orderId", sql.VarChar(50), o.orderId)
+      .input("value", sql.Float, o.value)
+      .input("creationDate", sql.DateTime, o.creationDate)
+      .query(
+        "INSERT INTO [Order] (orderId, value, creationDate) VALUES (@orderId, @value, @creationDate)"
+      );
+
+    for (const i of o.items) {
+      await pool
+        .request()
+        .input("orderId", sql.VarChar(50), o.orderId)
+        .input("productId", sql.Int, i.productId)
+        .input("quantity", sql.Int, i.quantity)
+        .input("price", sql.Float, i.price)
+        .query(
+          "INSERT INTO Items (orderId, productId, quantity, price) VALUES (@orderId, @productId, @quantity, @price)"
+        );
+    }
+
+    res.status(201).json({ message: "Pedido criado com sucesso", orderId: o.orderId });
+  } catch (err) {
+    console.error("Erro ao criar pedido:", err.message);
+    res.status(400).json({ error: "Falha ao criar pedido: " + err.message });
+  }
+});
 
 // Iniciar servidor
 async function main() {
