@@ -135,6 +135,31 @@ app.get("/order/list", async (req, res) => {
   }
 });
 
+// Obter pedido por ID
+app.get("/order/:id", async (req, res) => {
+  try {
+    const pool = await getPool();
+    const orderResult = await pool
+      .request()
+      .input("orderId", sql.VarChar(50), req.params.id)
+      .query("SELECT * FROM [Order] WHERE orderId = @orderId");
+
+    const order = orderResult.recordset[0];
+    if (!order) return res.status(404).json({ message: "Pedido não encontrado" });
+
+    const itemsResult = await pool
+      .request()
+      .input("orderId", sql.VarChar(50), req.params.id)
+      .query("SELECT * FROM Items WHERE orderId = @orderId");
+
+    order.items = itemsResult.recordset;
+    res.json(order);
+  } catch (err) {
+    console.error(`Erro ao obter pedido ${req.params.id}:`, err.message);
+    res.status(500).json({ error: "Falha ao obter pedido: " + err.message });
+  }
+});
+
 // Iniciar servidor
 async function main() {
   try {
