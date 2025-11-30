@@ -160,6 +160,48 @@ app.get("/order/:id", async (req, res) => {
   }
 });
 
+// Atualizar pedido
+app.put("/order/:id", async (req, res) => {
+  try {
+    const o = mapBody(req.body);
+    const pool = await getPool();
+
+    const updateResult = await pool
+      .request()
+      .input("orderId", sql.VarChar(50), req.params.id)
+      .input("value", sql.Float, o.value)
+      .input("creationDate", sql.DateTime, o.creationDate)
+      .query(
+        "UPDATE [Order] SET value=@value, creationDate=@creationDate WHERE orderId=@orderId"
+      );
+
+      if (updateResult.rowsAffected[0] === 0)
+      return res.status(404).json({ message: "Pedido não encontrado para atualização" });
+
+    await pool
+      .request()
+      .input("orderId", sql.VarChar(50), req.params.id)
+      .query("DELETE FROM Items WHERE orderId=@orderId");
+
+    for (const i of o.items) {
+      await pool
+        .request()
+        .input("orderId", sql.VarChar(50), req.params.id)
+        .input("productId", sql.Int, i.productId)
+        .input("quantity", sql.Int, i.quantity)
+        .input("price", sql.Float, i.price)
+        .query(
+          "INSERT INTO Items (orderId, productId, quantity, price) VALUES (@orderId, @productId, @quantity, @price)"
+        );
+    }
+
+    res.json({ message: "Pedido atualizado com sucesso" });
+  } catch (err) {
+    console.error(`Erro ao atualizar pedido ${req.params.id}:`, err.message);
+    res.status(400).json({ error: "Falha ao atualizar pedido: " + err.message });
+  }
+});
+
 // Iniciar servidor
 async function main() {
   try {
