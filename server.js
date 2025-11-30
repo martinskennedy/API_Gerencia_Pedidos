@@ -1,11 +1,44 @@
 const express = require("express");
 const sql = require("mssql/msnodesqlv8");
 
+const swaggerUi = require("swagger-ui-express");
+const swaggerJsdoc = require("swagger-jsdoc");
+
+const jwt = require("jsonwebtoken");
+const SECRET_KEY = "minha_chave_secreta";
+
 const app = express();
 app.use(express.json());
 
-const swaggerUi = require("swagger-ui-express");
-const swaggerJsdoc = require("swagger-jsdoc");
+// Autenticação JWT
+function auth(req, res, next) {
+  const token = req.headers.authorization;
+
+  if (!token) return res.status(401).json({ error: "Token não enviado" });
+
+  try {
+    jwt.verify(token.replace("Bearer ", ""), SECRET_KEY);
+    next();
+  } catch (err) {
+    return res.status(403).json({ error: "Token inválido" });
+  }
+}
+
+// Rota de login para obter o token
+app.post("/login", (req, res) => {
+  const { user, pass } = req.body || {};
+
+  if (!user || !pass) {
+    return res.status(400).json({ error: "Envie user e pass no body" });
+  }
+
+  if (user !== "admin" || pass !== "123") {
+    return res.status(401).json({ error: "Credenciais inválidas" });
+  }
+
+  const token = jwt.sign({ user }, SECRET_KEY, { expiresIn: "1h" });
+  res.json({ token });
+});
 
 // Configuração do Swagger
 const swaggerOptions = {
@@ -19,6 +52,20 @@ const swaggerOptions = {
     servers: [
       {
         url: "http://localhost:3000",
+      },
+    ],
+    components: {
+      securitySchemes: {
+        bearerAuth: {
+          type: "http",
+          scheme: "bearer",
+          bearerFormat: "JWT",
+        },
+      },
+    },
+    security: [
+      {
+        bearerAuth: [],
       },
     ],
   },
@@ -63,6 +110,31 @@ app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpecs));
  *         - orderId
  *         - value
  *         - creationDate
+ */
+
+/**
+ * @swagger
+ * /login:
+ *   post:
+ *     summary: Login para obter o token JWT
+ *     tags: [Autenticação]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               user:
+ *                 type: string
+ *               pass:
+ *                 type: string
+ *             example:
+ *               user: ""
+ *               pass: ""
+ *     responses:
+ *       200:
+ *         description: Token gerado com sucesso
  */
 
 /**
@@ -239,7 +311,9 @@ async function getPool() {
     return pool;
   } catch (err) {
     console.error("Erro de conexão ao banco de dados:", err.message);
-    throw new Error("Não foi possível conectar ao banco de dados. Verifique a configuração");
+    throw new Error(
+      "Não foi possível conectar ao banco de dados. Verifique a configuração"
+    );
   }
 }
 
@@ -294,7 +368,7 @@ function mapBody(body) {
 }
 
 // Criar pedido
-app.post("/order", async (req, res) => {
+app.post("/order", auth, async (req, res) => {
   try {
     const o = mapBody(req.body);
     const pool = await getPool();
@@ -320,7 +394,9 @@ app.post("/order", async (req, res) => {
         );
     }
 
-    res.status(201).json({ message: "Pedido criado com sucesso", orderId: o.orderId });
+    res
+      .status(201)
+      .json({ message: "Pedido criado com sucesso", orderId: o.orderId });
   } catch (err) {
     console.error("Erro ao criar pedido:", err.message);
     res.status(400).json({ error: "Falha ao criar pedido: " + err.message });
@@ -328,7 +404,7 @@ app.post("/order", async (req, res) => {
 });
 
 // Listar todos os pedidos
-app.get("/order/list", async (req, res) => {
+app.get("/order/list", auth, async (req, res) => {
   try {
     const pool = await getPool();
     const ordersResult = await pool.request().query("SELECT * FROM [Order]");
@@ -345,12 +421,14 @@ app.get("/order/list", async (req, res) => {
     res.json(orders);
   } catch (err) {
     console.error("Erro ao listar pedidos:", err.message);
-    res.status(500).json({ error: "Não foi possível listar os pedidos: " + err.message });
+    res
+      .status(500)
+      .json({ error: "Não foi possível listar os pedidos: " + err.message });
   }
 });
 
 // Obter pedido por ID
-app.get("/order/:id", async (req, res) => {
+app.get("/order/:id", auth, async (req, res) => {
   try {
     const pool = await getPool();
     const orderResult = await pool
@@ -359,7 +437,8 @@ app.get("/order/:id", async (req, res) => {
       .query("SELECT * FROM [Order] WHERE orderId = @orderId");
 
     const order = orderResult.recordset[0];
-    if (!order) return res.status(404).json({ message: "Pedido não encontrado" });
+    if (!order)
+      return res.status(404).json({ message: "Pedido não encontrado" });
 
     const itemsResult = await pool
       .request()
@@ -375,7 +454,7 @@ app.get("/order/:id", async (req, res) => {
 });
 
 // Atualizar pedido
-app.put("/order/:id", async (req, res) => {
+app.put("/order/:id", auth, async (req, res) => {
   try {
     const o = mapBody(req.body);
     const pool = await getPool();
@@ -389,8 +468,10 @@ app.put("/order/:id", async (req, res) => {
         "UPDATE [Order] SET value=@value, creationDate=@creationDate WHERE orderId=@orderId"
       );
 
-      if (updateResult.rowsAffected[0] === 0)
-      return res.status(404).json({ message: "Pedido não encontrado para atualização" });
+    if (updateResult.rowsAffected[0] === 0)
+      return res
+        .status(404)
+        .json({ message: "Pedido não encontrado para atualização" });
 
     await pool
       .request()
@@ -412,12 +493,14 @@ app.put("/order/:id", async (req, res) => {
     res.json({ message: "Pedido atualizado com sucesso" });
   } catch (err) {
     console.error(`Erro ao atualizar pedido ${req.params.id}:`, err.message);
-    res.status(400).json({ error: "Falha ao atualizar pedido: " + err.message });
+    res
+      .status(400)
+      .json({ error: "Falha ao atualizar pedido: " + err.message });
   }
 });
 
 // Deletar pedido
-app.delete("/order/:id", async (req, res) => {
+app.delete("/order/:id", auth, async (req, res) => {
   try {
     const pool = await getPool();
     await pool
@@ -430,7 +513,9 @@ app.delete("/order/:id", async (req, res) => {
       .query("DELETE FROM [Order] WHERE orderId=@orderId");
 
     if (del.rowsAffected[0] === 0)
-      return res.status(404).json({ message: "Pedido não encontrado para exclusão" });
+      return res
+        .status(404)
+        .json({ message: "Pedido não encontrado para exclusão" });
 
     res.json({ message: "Pedido deletado" });
   } catch (err) {
