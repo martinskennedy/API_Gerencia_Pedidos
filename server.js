@@ -202,6 +202,29 @@ app.put("/order/:id", async (req, res) => {
   }
 });
 
+// Deletar pedido
+app.delete("/order/:id", async (req, res) => {
+  try {
+    const pool = await getPool();
+    await pool
+      .request()
+      .input("orderId", sql.VarChar(50), req.params.id)
+      .query("DELETE FROM Items WHERE orderId=@orderId");
+    const del = await pool
+      .request()
+      .input("orderId", sql.VarChar(50), req.params.id)
+      .query("DELETE FROM [Order] WHERE orderId=@orderId");
+
+    if (del.rowsAffected[0] === 0)
+      return res.status(404).json({ message: "Pedido não encontrado para exclusão" });
+
+    res.json({ message: "Pedido deletado" });
+  } catch (err) {
+    console.error(`Erro ao deletar pedido ${req.params.id}:`, err.message);
+    res.status(400).json({ error: "Falha ao deletar pedido: " + err.message });
+  }
+});
+
 // Iniciar servidor
 async function main() {
   try {
