@@ -4,9 +4,223 @@ const sql = require("mssql/msnodesqlv8");
 const app = express();
 app.use(express.json());
 
+const swaggerUi = require("swagger-ui-express");
+const swaggerJsdoc = require("swagger-jsdoc");
+
+// Configuração do Swagger
+const swaggerOptions = {
+  swaggerDefinition: {
+    openapi: "3.0.0",
+    info: {
+      title: "API Pedidos",
+      version: "1.0.0",
+      description: "API para gerenciamento de Pedidos e Itens",
+    },
+    servers: [
+      {
+        url: "http://localhost:3000",
+      },
+    ],
+  },
+  apis: ["./server.js"], // Arquivo onde serão documentadas as rotas
+};
+
+const swaggerSpecs = swaggerJsdoc(swaggerOptions);
+app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpecs));
+
+/**
+ * @swagger
+ * components:
+ *   schemas:
+ *     Item:
+ *       type: object
+ *       properties:
+ *         productId:
+ *           type: integer
+ *         quantity:
+ *           type: integer
+ *         price:
+ *           type: number
+ *       required:
+ *         - productId
+ *         - quantity
+ *         - price
+ *     Order:
+ *       type: object
+ *       properties:
+ *         orderId:
+ *           type: string
+ *         value:
+ *           type: number
+ *         creationDate:
+ *           type: string
+ *           format: date-time
+ *         items:
+ *           type: array
+ *           items:
+ *             $ref: '#/components/schemas/Item'
+ *       required:
+ *         - orderId
+ *         - value
+ *         - creationDate
+ */
+
+/**
+ * @swagger
+ * /order:
+ *   post:
+ *     summary: Cria um novo pedido
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               numeroPedido:
+ *                 type: string
+ *               valorTotal:
+ *                 type: number
+ *               dataCriacao:
+ *                 type: string
+ *                 format: date-time
+ *               items:
+ *                 type: array
+ *                 items:
+ *                   type: object
+ *                   properties:
+ *                     idItem:
+ *                       type: integer
+ *                     quantidadeItem:
+ *                       type: integer
+ *                     valorItem:
+ *                       type: number
+ *     responses:
+ *       201:
+ *         description: Pedido criado com sucesso
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Order'
+ *       400:
+ *         description: Campos obrigatórios faltando
+ *       500:
+ *         description: Erro interno ao criar pedido
+ */
+
+/**
+ * @swagger
+ * /order/list:
+ *   get:
+ *     summary: Lista todos os pedidos
+ *     responses:
+ *       200:
+ *         description: Lista de pedidos
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 $ref: '#/components/schemas/Order'
+ *       500:
+ *         description: Erro interno ao listar pedidos
+ */
+
+/**
+ * @swagger
+ * /order/{id}:
+ *   get:
+ *     summary: Obtém um pedido pelo ID
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         schema:
+ *           type: string
+ *         required: true
+ *         description: ID do pedido
+ *     responses:
+ *       200:
+ *         description: Pedido encontrado
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Order'
+ *       404:
+ *         description: Pedido não encontrado
+ *       500:
+ *         description: Erro interno ao obter pedido
+ */
+
+/**
+ * @swagger
+ * /order/{id}:
+ *   put:
+ *     summary: Atualiza um pedido pelo ID
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         schema:
+ *           type: string
+ *         required: true
+ *         description: ID do pedido a ser atualizado
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               numeroPedido:
+ *                 type: string
+ *               valorTotal:
+ *                 type: number
+ *               dataCriacao:
+ *                 type: string
+ *                 format: date-time
+ *               items:
+ *                 type: array
+ *                 items:
+ *                   type: object
+ *                   properties:
+ *                     idItem:
+ *                       type: integer
+ *                     quantidadeItem:
+ *                       type: integer
+ *                     valorItem:
+ *                       type: number
+ *     responses:
+ *       200:
+ *         description: Pedido atualizado com sucesso
+ *       400:
+ *         description: Falha ao atualizar pedido
+ *       404:
+ *         description: Pedido não encontrado
+ */
+
+/**
+ * @swagger
+ * /order/{id}:
+ *   delete:
+ *     summary: Deleta um pedido pelo ID
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         schema:
+ *           type: string
+ *         required: true
+ *         description: ID do pedido a ser deletado
+ *     responses:
+ *       200:
+ *         description: Pedido deletado com sucesso
+ *       404:
+ *         description: Pedido não encontrado
+ *       400:
+ *         description: Falha ao deletar pedido
+ */
+
 // Configuração do SQL Server
 const config = {
-  server: "DESKTOP\\SQLEXPRESS", // nomedo do servidor
+  server: "DESKTOP\\SQLEXPRESS", // nome do do servidor
   database: "PedidosDB", // nome do banco de dados
   driver: "msnodesqlv8", // driver que suporta Windows Auth
   options: { trustedConnection: true },
